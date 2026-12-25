@@ -109,7 +109,7 @@ let slot=1;try{slot=+localStorage.tm2slot||1}catch(e){}const KEY=slot>1?'tm2_'+s
 for(const id in HM){const h=HM[id];K[id]=['🏠',h[0],h[1],h[2],h[3],h[4],0,Math.ceil(h[4]/2),0]}
 let S={m:5000,b:[],r:[]},tool='road',ang=0,start=null,hover=null,down=null,auto=false;
 try{S=JSON.parse(localStorage[KEY])||S}catch(e){}
-let room=null;
+let room=null,cloudUid='';
 const save=()=>{if(room)return;try{localStorage[KEY]=JSON.stringify(S)}catch(e){}};
 
 const R=new T.WebGLRenderer();R.setPixelRatio(Math.min(devicePixelRatio,1.75));R.shadowMap.enabled=true;R.shadowMap.type=T.PCFSoftShadowMap;$('view').appendChild(R.domElement);
@@ -605,7 +605,7 @@ add(me?'👤 '+me+' (log out)':'👤 Log in or sign up',()=>{if(me){auth.signOut
 let auth,db,me='',uid='';
 try{firebase.initializeApp({apiKey:"AIzaSyDFhz1LkF8ne0tSzLTbdMKqJVx9NbJ6PbM",authDomain:"mini-metropolis.firebaseapp.com",projectId:"mini-metropolis",appId:"1:897186543726:web:dc31deace01e2430150e7f"});auth=firebase.auth();db=firebase.firestore()}catch(e){}
 const emailOf=n=>n.trim().toLowerCase().replace(/[^a-z0-9]/g,c=>'_'+c.charCodeAt(0).toString(16)+'_')+'@tinymetropolis.example';
-const post=()=>(shareCity(),uid&&!room)?db.collection('scores_tm2').doc(uid).set({name:me,city:S.n||'My Little City',pop:stats().p,money:Math.floor(S.m),t:Date.now()}):Promise.reject();
+const post=()=>(shareCity(),uid&&!room&&cloudUid==uid)?db.collection('scores_tm2').doc(uid).set({name:me,city:S.n||'My Little City',pop:stats().p,money:Math.floor(S.m),t:Date.now()}):Promise.reject();
 async function sign_(up){const n=$('user').value.trim(),pw=$('pass').value,msg=t=>$('amsg').textContent=t;if(!auth)return msg('Sign-in is offline here. It works on your own website. Play as guest for now.');
 if(!/^[\w .-]{3,16}$/.test(n))return msg('Use 3 to 16 letters, numbers, spaces, dots or dashes.');if(pw.length<6)return msg('Password needs 6 or more characters.');msg('Working…');
 try{if(up){const c=await auth.createUserWithEmailAndPassword(emailOf(n),pw);await db.collection('players').doc(c.user.uid).set({name:n,lc:n.toLowerCase()})}else await auth.signInWithEmailAndPassword(emailOf(n),pw);
@@ -694,7 +694,7 @@ dialog('Expansion '+(n+1)+' of 5','Adds more land and unlocks the '+UNLOCK[n]+'.
 let isAdmin=false;
 function adminMenu(){if(!isAdmin)return dialog('Admin','Enter the passcode.',[['Unlock',v=>{if(v===ADMIN){isAdmin=true;adminMenu()}}]],['password','Passcode']);
 const give=v=>{if(!isFinite(v))return;S.m=Math.max(0,Math.min(1e12,S.m+v));hist.length=0;save();hud()};
-dialog('Admin','Add money or start an event.',[['Events and boosts',()=>eventMenu()],['Stop all boosts',()=>{endEvent();modal.hidden=true}],['+ $10,000',()=>give(1e4)],['+ $100,000',()=>give(1e5)],['+ $1,000,000',()=>give(1e6)],['Add typed amount',v=>give(+v)]],['number','Custom amount'])}
+dialog('Admin','Add money or start an event.',[['Events and boosts',()=>eventMenu()],['🎅 Santa live event',()=>santaMenu()],['Stop all boosts',()=>{endEvent();modal.hidden=true}],['+ $10,000',()=>give(1e4)],['+ $100,000',()=>give(1e5)],['+ $1,000,000',()=>give(1e6)],['Add typed amount',v=>give(+v)]],['number','Custom amount'])}
 $('grow').onclick=expandMenu;$('admin').onclick=adminMenu;
 addEventListener('keydown',e=>{if(e.key=='Escape')modal.hidden=true});
 let dayT=0;
@@ -1124,7 +1124,7 @@ line('← Back','button').onclick=()=>home()}
 
 // ---- leaderboard visits: players publish their layout, others can look around it ----
 let shared='';
-function shareCity(){if(!uid||room||!db)return;const o={};for(const k of['b','r','rt','ter','tracks','tser','rw','ex','n','day','sn'])if(S[k]!=null)o[k]=S[k];const s=JSON.stringify(o),key=uid+s;if(key==shared)return;shared=key;
+function shareCity(){if(!uid||room||!db||cloudUid!=uid)return;const o={};for(const k of['b','r','rt','ter','tracks','tser','rw','ex','n','day','sn'])if(S[k]!=null)o[k]=S[k];const s=JSON.stringify(o),key=uid+s;if(key==shared)return;shared=key;
 db.collection('cities_tm2').doc(uid).set({s,t:Date.now()}).catch(()=>shared='')}
 async function visit(id,name,note){note.textContent='Opening '+name+'’s city…';try{const d=await db.collection('cities_tm2').doc(id).get();
 if(!d.exists)return note.textContent=name+' hasn’t shared a city yet. It appears after they next play.';
@@ -1132,4 +1132,70 @@ const city_=JSON.parse(d.data().s);city_.b=(city_.b||[]).filter(b=>K[b.k]);
 if(room){coSend(true);room.stop?.();clearInterval(room.timer)}else save();
 room={view:true,host:false};S=Object.assign({m:0,r:[]},city_);hist.length=0;start=null;setTool('look');click=()=>{};reload();$('home').hidden=true;ctl.autoRotate=false;
 const bar=document.createElement('button');bar.textContent='Visiting '+name+'’s city. Back to mine';bar.style.cssText='position:absolute;top:10px;left:50%;transform:translateX(-50%);z-index:6;max-width:92%';bar.onclick=()=>location.reload();$('view').appendChild(bar)}catch(e){note.textContent='Could not open that city. Check the Firestore rule for cities_tm2.'}}
+
+// ---- cloud saves: 5 cities and the co-op slot list follow the account ----
+const cloudKey=n=>n>1?'tm2_'+n:'tm2',cloudSkip=new Set();
+const cloudHash=s=>{let h=0;for(let i=0;i<s.length;i++)h=(h*31+s.charCodeAt(i))|0;return h};
+const cloudMeta=id=>{try{return JSON.parse(localStorage['tm2sync_'+id])||{}}catch(e){return{}}};
+const cloudMark=(id,n,v)=>{const m=cloudMeta(id);m[n]=v;localStorage['tm2sync_'+id]=JSON.stringify(m)};
+const cloudRef=(id,name)=>db.collection('saves_tm2').doc(id).collection('data').doc(name);
+const cloudInfo=s=>{try{const d=JSON.parse(s);return(d.n||'My Little City')+', $'+Math.floor(d.m)+', '+d.b.length+' buildings'}catch(e){return'unknown city'}};
+function cloudAsk(n,mine,theirs){return new Promise(done=>{const w=document.createElement('div'),b=document.createElement('div');w.style.cssText='position:fixed;inset:0;z-index:99;display:flex;background:#0b1426e0;padding:16px;overflow:auto';b.style.cssText='margin:auto;width:min(100%,380px);display:flex;flex-direction:column;gap:10px;background:#111b2e;color:#fff;border-radius:18px;padding:18px';
+const add=(tag,text,v)=>{const e=document.createElement(tag);e.textContent=text;if(v)e.onclick=()=>{w.remove();done(v)};b.appendChild(e)};
+add('b','Slot '+n+': which city do you want to keep?');add('span','The one you don’t pick is replaced.');add('button','Cloud: '+cloudInfo(theirs),'cloud');add('button','This device: '+cloudInfo(mine),'device');add('button','Decide later','later');w.appendChild(b);document.body.appendChild(w)})}
+// returns true when the city on screen was replaced and the page must reload
+async function cloudSlot(id,n){if(cloudSkip.has(n))return;const ref=cloudRef(id,'slot'+n),key=cloudKey(n),d=await ref.get(),c=d.exists?d.data():null,k=cloudMeta(id)[n]||{},local=localStorage[key];
+const push=async()=>{const v=localStorage[key],t=Date.now();cloudMark(id,n,{...k,p:t});await ref.set({s:v,t});cloudMark(id,n,{t,h:cloudHash(v)})};
+const pull=()=>{if(n==slot){if(room)return;room={host:false}}if(local)localStorage[key+'_backup']=local;localStorage[key]=c.s;cloudMark(id,n,{t:c.t,h:cloudHash(c.s)});return n==slot};
+if(!c){if(local)await push();return}
+if(!local)return k.t==c.t?undefined:pull();
+if(local==c.s)return cloudMark(id,n,{t:c.t,h:cloudHash(local)});
+if(c.t==k.t||c.t==k.p){if(cloudHash(local)!=k.h)await push();return}
+if(cloudHash(local)==k.h)return pull();
+const a=await cloudAsk(n,local,c.s);if(a=='cloud')return pull();if(a=='device')return push();cloudSkip.add(n)}
+async function cloudCoop(id){const ref=cloudRef(id,'coop'),key='tm2coop_'+id,d=await ref.get(),c=d.exists?d.data():null,k=cloudMeta(id).coop||{},local=localStorage[key]||'[]';let v=local;
+if(c&&c.s!=local){if(cloudHash(local)==k.h||local=='[]'&&!k.t)v=c.s;else if(c.t!=k.t){const all=[...JSON.parse(c.s),...JSON.parse(local)].filter(Boolean);v=JSON.stringify(all.filter((x,i)=>all.findIndex(y=>y.code==x.code)==i).slice(0,3))}}
+localStorage[key]=v;let t=c?.t;if(!c||v!=c.s){if(v=='[]'&&!c)return;t=Date.now();await ref.set({s:v,t})}cloudMark(id,'coop',{t,h:cloudHash(v)})}
+let cloudBusy=false,cloudLast=0,cloudDone='',cloudWho='';
+async function cloudSync(){if(!db||!uid||cloudBusy)return;const id=uid;if(cloudWho!=id){cloudWho=id;cloudLast=0;cloudDone='';cloudSkip.clear()}const first=cloudDone!=id;if(Date.now()-cloudLast<20000)return;cloudBusy=true;
+try{if(!first&&!room)save();let reloadNow=false;
+for(const n of first?[1,2,3,4,5]:[slot])reloadNow=await cloudSlot(id,n)||reloadNow;
+await cloudCoop(id);cloudLast=Date.now();if(reloadNow)return location.reload();
+cloudDone=id;if(first&&!cloudSkip.has(slot)){cloudUid=id;say('☁️ Cloud saves are up to date.');if(!$('home').hidden&&$('hbox').querySelector('img'))home()}}
+catch(e){cloudLast=Date.now();say('Cloud save failed. Check the Firestore rule for saves_tm2.')}
+cloudBusy=false}
+setInterval(cloudSync,3000);
+document.addEventListener('visibilitychange',()=>{if(document.hidden){cloudLast=0;cloudSync()}});
+
+// photo button: saves a clean picture of the current view, without menus or the build preview
+extra('📸 Take photo',()=>{ghost.visible=false;comp.render();R.domElement.toBlob(f=>{if(!f)return say('Could not take the photo.');const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=(S.n||'My Little City').replace(/[^\w -]/g,'')+'.png';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);say('📸 Photo saved.')});ghost.visible=true});
+
+// ---- Santa's flyover: a sleigh crosses the city and drops presents ----
+const santa=new T.Group(),gifts=[];let santaRun=null,santaNext=0;
+{const red=M(0xc8262c,.4),gold=M(0xe8b84a,.3,.8),fur=M(0x8a5a36,.9),white=M(0xf6f3ec,.8),nose=new T.MeshStandardMaterial({color:0xff2418,emissive:0xff2418,emissiveIntensity:4}),
+B=(w,h,d,m,x,y,z=0)=>box(santa,w,h,d,m,x,y,z,Math.min(w,h,d)*.35);
+B(1.3,.45,.8,red,-1,0);B(.25,.6,.8,red,-1.62,.35);for(const z of[-.4,.4])B(1.6,.07,.07,gold,-.9,-.22,z);
+B(.45,.55,.45,red,-.95,.4);B(.3,.28,.3,white,-.9,.9);B(.34,.14,.34,red,-.92,1.14);B(.55,.55,.55,M(0x3f7a35,.8),-1.4,.45);
+for(const x of[.6,1.7])for(const z of[-.3,.3]){B(.6,.3,.24,fur,x,.1,z);B(.24,.26,.2,fur,x+.36,.34,z);for(const a of[-.2,.2])B(.07,.3,.07,fur,x+a,-.18,z);B(.05,.28,.05,gold,x+.32,.58,z);if(x>1&&z>0)B(.1,.1,.1,nose,x+.5,.42,z)}
+for(const z of[-.3,.3])B(2.2,.025,.025,gold,.7,.25,z)}
+santa.visible=false;sc.add(santa);
+function callSanta(){const now=performance.now();if(santaRun)return;if(now<santaNext)return say('🎅 Santa is restocking. Try again shortly.');
+santaRun={t:0,last:now,drop:0,z:ctl.target.z,x:ctl.target.x};santaNext=now+120000;santa.visible=true;say('🎅 Santa is flying over your city!');chime([659,659,659,659,659,659,659,784,523,587,659]);requestAnimationFrame(santaTick)}
+function santaTick(now){const r=santaRun,dt=cl((now-r.last)/1000,0,.05);r.last=now;r.t+=dt;const x=r.x-32+r.t*5;
+santa.position.set(x,9+Math.sin(r.t*2)*.5,r.z);santa.rotation.z=Math.cos(r.t*2)*.08;if(Math.random()<dt*25)puff(new V(x-1.9,santa.position.y,r.z),0xffe28a,-1,Math.random()-.5,Math.random()-.5,1);
+if(x<r.x+32&&(r.drop+=dt)>1.3&&Math.abs(x-r.x)<20){r.drop=0;const g=new T.Group(),c=M([0xc8262c,0x2f7a4a,0x3d6fb5][Math.random()*3|0],.5),gold=M(0xe8b84a,.3,.8);box(g,.55,.5,.55,c,0,0,0,.08);box(g,.58,.52,.12,gold,0,0,0,.03);box(g,.12,.52,.58,gold,0,0,0,.03);g.position.set(x-1,santa.position.y,r.z+(Math.random()-.5)*7);sc.add(g);gifts.push({g,age:0})}
+for(let i=gifts.length;i--;){const p=gifts[i],floor=surf(p.g.position.x,p.g.position.z);if(p.g.position.y>floor){p.g.position.y=Math.max(floor,p.g.position.y-dt*3);p.g.rotation.y+=dt*2;
+if(p.g.position.y==floor){puff(p.g.position,0xffd34d,0,1.5,0,1);tone(988,.15);if(!room||room.host){S.m+=250;hud();say('🎁 A present landed: +$250')}}}else if((p.age+=dt)>5){sc.remove(p.g);gifts.splice(i,1)}}
+if(x>r.x+32&&!gifts.length){santaRun=null;santa.visible=false;return save()}requestAnimationFrame(santaTick)}
+// live event: an admin sets an end time online and every player sees Santa until then
+let santaEnd=0,santaLive=false;
+const santaBar=document.createElement('div');santaBar.hidden=true;santaBar.style.cssText='position:absolute;top:56px;left:50%;transform:translateX(-50%);z-index:4;pointer-events:none;white-space:nowrap;background:#8f1d24ee;color:#fff;border:1px solid #ffd34d;border-radius:999px;padding:7px 16px;font:600 13px system-ui,sans-serif;box-shadow:0 8px 24px #0006';$('view').appendChild(santaBar);
+const santaDoc=()=>db.collection('events_tm2').doc('santa');
+if(db)santaDoc().onSnapshot(d=>santaEnd=Number(d.data()?.end)||0,()=>{});
+function santaMenu(){const go=async min=>{const end=min?Date.now()+min*60000:0;santaEnd=end;modal.hidden=true;try{if(!db||!uid)throw 0;await santaDoc().set({end});say(min?'🎅 Santa is live for everyone!':'Santa event ended for everyone.')}catch(e){say('Only on this device. To go live for everyone, log in with an admin account.')}};
+dialog('Santa live event','Santa visits every player who is online until the time runs out.',[['Go live for 5 minutes',()=>go(5)],['Go live for 15 minutes',()=>go(15)],['Go live for 1 hour',()=>go(60)],['End the event',()=>go(0)]])}
+setInterval(()=>{const left=Math.ceil((santaEnd-Date.now())/1000),on=left>0;santaBar.hidden=!on||!$('home').hidden;
+if(on&&!santaLive){chime([784,659,784,1047]);say('🎅 Live event: Santa’s Christmas Run has started!')}santaLive=on;if(!on)return;
+santaBar.textContent='🔴 LIVE · Santa’s Christmas Run · '+Math.floor(left/60)+':'+String(left%60).padStart(2,'0');
+if(!santaRun&&!document.hidden&&$('home').hidden&&$('auth').hidden){santaNext=0;callSanta()}},1000);
 </script></body></html>
